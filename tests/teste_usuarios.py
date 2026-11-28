@@ -47,7 +47,7 @@ def testar_listagem_usuarios():
         realizar_login(navegador)
 
         navegador.get(
-            "http://localhost/PaperTech/modules/usuarios/index.php"
+            URL_PAPERTECH + "modules/usuarios/index.php"
         )
 
         espera = WebDriverWait(navegador, 10)
@@ -61,25 +61,32 @@ def testar_listagem_usuarios():
         assert titulo.text == "Gerenciar Usuários"
 
         tabela = navegador.find_element(
-            By.CSS_SELECTOR, "table"
+            By.CSS_SELECTOR, "table.users-table"
         )
 
         assert tabela.is_displayed()
 
         cabecalhos = navegador.find_elements(
-            By.CSS_SELECTOR, "table thead th"
+            By.CSS_SELECTOR, "table.users-table thead th"
         )
 
-        assert len(cabecalhos) == 6
-
         nomes_cabecalhos = [
-            cabecalho.text for cabecalho in cabecalhos
+            cabecalho.text.strip()
+            for cabecalho in cabecalhos
         ]
 
-        assert "Nome" in nomes_cabecalhos
-        assert "E-mail" in nomes_cabecalhos
-        assert "Tipo" in nomes_cabecalhos
-        assert "Ações" in nomes_cabecalhos
+        cabecalhos_esperados = [
+            "ID",
+            "Nome",
+            "E-mail",
+            "Tipo de conta",
+            "Data de cadastro",
+            "Ações"
+        ]
+
+        assert nomes_cabecalhos == cabecalhos_esperados, (
+            f"Cabeçalhos inesperados: {nomes_cabecalhos}"
+        )
 
         print("TESTE APROVADO: listagem de usuários.")
 

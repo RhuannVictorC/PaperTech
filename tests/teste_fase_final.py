@@ -713,4 +713,4 @@ if __name__ == "__main__":
     else:
         print("\nEXISTEM TESTES QUE PRECISAM DE CORREÇÃO.")
         
-sys.exit(1 if reprovados > 0 else 0)
+    sys.exit(1 if reprovados > 0 else 0)

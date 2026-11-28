@@ -1,5 +1,9 @@
 
+import sys
+from urllib.parse import urlparse, parse_qs
+
 from selenium import webdriver
+from selenium.common.exceptions import WebDriverException
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
@@ -10,18 +14,34 @@ from tests.config_local import (
 
 
 URL_PAPERTECH = "http://localhost/PaperTech/"
+URL_LISTA = URL_PAPERTECH + "modules/usuarios/index.php"
 
 
 def iniciar_navegador():
-    navegador = webdriver.Chrome()
+
+    opcoes = webdriver.ChromeOptions()
+    opcoes.add_argument("--disable-extensions")
+    opcoes.add_argument("--disable-notifications")
+
+    navegador = webdriver.Chrome(options=opcoes)
     navegador.maximize_window()
+
     return navegador
 
 
+def encerrar_navegador(navegador):
+
+    try:
+        navegador.quit()
+    except WebDriverException:
+        print("AVISO: o navegador já estava desconectado.")
+
+
 def realizar_login(navegador):
+
     navegador.get(URL_PAPERTECH)
 
-    espera = WebDriverWait(navegador, 10)
+    espera = WebDriverWait(navegador, 15)
 
     espera.until(
         EC.presence_of_element_located((By.NAME, "email"))
@@ -38,314 +58,13 @@ def realizar_login(navegador):
     espera.until(EC.url_contains("dashboard.php"))
 
 
-def testar_abertura_edicao_usuario():
-    navegador = iniciar_navegador()
-
-    try:
-        realizar_login(navegador)
-
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
-
-        link_editar = espera.until(
-            EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "a[href*='editar.php?id=']")
-            )
-        )
-
-        link_editar.click()
-
-        espera.until(EC.url_contains("editar.php"))
-
-        titulo = espera.until(
-            EC.visibility_of_element_located(
-                (By.TAG_NAME, "h2")
-            )
-        )
-
-        assert titulo.text == "Editar Usuário"
-
-        formulario = navegador.find_element(
-            By.TAG_NAME, "form"
-        )
-
-        assert formulario.is_displayed()
-
-        campo_nome = navegador.find_element(By.NAME, "nome")
-        campo_email = navegador.find_element(By.NAME, "email")
-        campo_tipo = navegador.find_element(By.NAME, "tipo")
-        campo_senha = navegador.find_element(By.NAME, "senha")
-        campo_confirmar = navegador.find_element(
-            By.NAME, "confirmar_senha"
-        )
-
-        assert campo_nome.get_attribute("value").strip() != ""
-        assert campo_email.get_attribute("value").strip() != ""
-        assert campo_tipo.get_attribute("value") in [
-            "admin",
-            "funcionario"
-        ]
-
-        assert campo_senha.get_attribute("value") == ""
-        assert campo_confirmar.get_attribute("value") == ""
-
-        print("TESTE APROVADO: abertura e carregamento da edição.")
-
-    finally:
-        navegador.quit()
-
-
-def testar_email_duplicado():
-    navegador = iniciar_navegador()
-
-    try:
-        realizar_login(navegador)
-
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
-
-        # Obtém os usuários cadastrados na tabela
-        linhas = espera.until(
-            EC.presence_of_all_elements_located(
-                (By.CSS_SELECTOR, "table tbody tr")
-            )
-        )
-
-        assert len(linhas) >= 2, (
-            "É necessário ter pelo menos dois usuários cadastrados."
-        )
-
-        # Utiliza o e-mail de um usuário diferente
-        email_duplicado = linhas[1].find_element(
-            By.CSS_SELECTOR, "td:nth-child(3)"
-        ).text.strip()
-
-        # Abre a edição do primeiro usuário
-        link_editar = linhas[0].find_element(
-            By.CSS_SELECTOR, "a[href*='editar.php?id=']"
-        )
-
-        link_editar.click()
-
-        espera.until(EC.url_contains("editar.php"))
-
-        campo_email = espera.until(
-            EC.presence_of_element_located(
-                (By.NAME, "email")
-            )
-        )
-
-        campo_email.clear()
-        campo_email.send_keys(email_duplicado)
-
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
-
-        # Verifica a mensagem de e-mail duplicado
-        mensagem = espera.until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
-
-        assert mensagem.text.strip() == (
-            "Este e-mail já está sendo utilizado."
-        )
-
-        print("TESTE APROVADO: bloqueio de e-mail duplicado.")
-
-    finally:
-        navegador.quit()
-
-
-def testar_senhas_diferentes():
-    navegador = iniciar_navegador()
-
-    try:
-        realizar_login(navegador)
-
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
-
-        link_editar = espera.until(
-            EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "a[href*='editar.php?id=']")
-            )
-        )
-
-        link_editar.click()
-
-        espera.until(EC.url_contains("editar.php"))
-
-        campo_senha = navegador.find_element(
-            By.NAME, "senha"
-        )
-
-        campo_confirmar = navegador.find_element(
-            By.NAME, "confirmar_senha"
-        )
-
-        campo_senha.send_keys("SenhaTeste123")
-        campo_confirmar.send_keys("SenhaDiferente123")
-
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
-
-        mensagem = espera.until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
-
-        assert mensagem.text.strip() == "As senhas não coincidem."
-
-        print(
-            "TESTE APROVADO: bloqueio de senhas diferentes."
-        )
-
-    finally:
-        navegador.quit()
-
-
-def testar_senha_curta():
-    navegador = iniciar_navegador()
-
-    try:
-        realizar_login(navegador)
-
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
-
-        link_editar = espera.until(
-            EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "a[href*='editar.php?id=']")
-            )
-        )
-
-        link_editar.click()
-
-        espera.until(EC.url_contains("editar.php"))
-
-        campo_senha = navegador.find_element(
-            By.NAME, "senha"
-        )
-
-        campo_confirmar = navegador.find_element(
-            By.NAME, "confirmar_senha"
-        )
-
-        campo_senha.send_keys("1234567")
-        campo_confirmar.send_keys("1234567")
-
-        # Remove temporariamente a validação HTML5
-        # para testar a validação feita pelo PHP.
-        navegador.execute_script(
-            """
-            document.querySelector('[name="senha"]').removeAttribute('minlength');
-            document.querySelector('[name="confirmar_senha"]').removeAttribute('minlength');
-            """
-        )
-
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
-
-        mensagem = espera.until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
-
-        assert mensagem.text.strip() == (
-            "A nova senha deve possuir pelo menos 8 caracteres."
-        )
-
-        print(
-            "TESTE APROVADO: bloqueio de senha com menos de 8 caracteres."
-        )
-
-    finally:
-        navegador.quit()
-
-
-def testar_nome_obrigatorio():
-    navegador = iniciar_navegador()
-
-    try:
-        realizar_login(navegador)
-
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
-
-        link_editar = espera.until(
-            EC.element_to_be_clickable(
-                (By.CSS_SELECTOR, "a[href*='editar.php?id=']")
-            )
-        )
-
-        link_editar.click()
-
-        espera.until(EC.url_contains("editar.php"))
-
-        campo_nome = navegador.find_element(
-            By.NAME, "nome"
-        )
-
-        campo_nome.clear()
-
-        # Remove required para testar a validação do PHP
-        navegador.execute_script(
-            "arguments[0].removeAttribute('required');",
-            campo_nome
-        )
-
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
-
-        mensagem = espera.until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
-
-        assert mensagem.text.strip() == (
-            "Preencha todos os campos obrigatórios."
-        )
-
-        print(
-            "TESTE APROVADO: validação de nome obrigatório."
-        )
-
-    finally:
-        navegador.quit()
-
-
 def abrir_edicao_primeiro_usuario(navegador):
+
     realizar_login(navegador)
 
-    navegador.get(
-        URL_PAPERTECH + "modules/usuarios/index.php"
-    )
+    navegador.get(URL_LISTA)
 
-    espera = WebDriverWait(navegador, 10)
+    espera = WebDriverWait(navegador, 15)
 
     link_editar = espera.until(
         EC.element_to_be_clickable(
@@ -360,7 +79,215 @@ def abrir_edicao_primeiro_usuario(navegador):
     return espera
 
 
+def obter_mensagem_erro(navegador):
+
+    mensagem = WebDriverWait(navegador, 15).until(
+        EC.visibility_of_element_located(
+            (By.CSS_SELECTOR, ".alert-danger")
+        )
+    )
+
+    return mensagem.text.strip()
+
+
+def enviar_formulario(navegador):
+
+    navegador.find_element(
+        By.CSS_SELECTOR, "button[type='submit']"
+    ).click()
+
+
+def testar_abertura_edicao_usuario():
+
+    navegador = iniciar_navegador()
+
+    try:
+        abrir_edicao_primeiro_usuario(navegador)
+
+        titulo = WebDriverWait(navegador, 15).until(
+            EC.visibility_of_element_located(
+                (By.TAG_NAME, "h2")
+            )
+        )
+
+        assert titulo.text == "Editar Usuário"
+
+        formulario = navegador.find_element(
+            By.CSS_SELECTOR, "form.user-form"
+        )
+
+        assert formulario.is_displayed()
+
+        campo_nome = navegador.find_element(By.NAME, "nome")
+        campo_email = navegador.find_element(By.NAME, "email")
+        campo_tipo = navegador.find_element(By.NAME, "tipo")
+        campo_senha = navegador.find_element(By.NAME, "senha")
+        campo_confirmar = navegador.find_element(
+            By.NAME, "confirmar_senha"
+        )
+
+        assert campo_nome.get_attribute("value").strip() != ""
+        assert campo_email.get_attribute("value").strip() != ""
+
+        assert campo_tipo.get_attribute("value") in [
+            "admin",
+            "funcionario"
+        ]
+
+        assert campo_senha.get_attribute("value") == ""
+        assert campo_confirmar.get_attribute("value") == ""
+
+        print("TESTE APROVADO: abertura e carregamento da edição.")
+
+    finally:
+        encerrar_navegador(navegador)
+
+
+def testar_email_duplicado():
+
+    navegador = iniciar_navegador()
+
+    try:
+        realizar_login(navegador)
+        navegador.get(URL_LISTA)
+
+        espera = WebDriverWait(navegador, 15)
+
+        linhas = espera.until(
+            EC.presence_of_all_elements_located(
+                (By.CSS_SELECTOR, "table.users-table tbody tr")
+            )
+        )
+
+        assert len(linhas) >= 2, (
+            "É necessário ter pelo menos dois usuários cadastrados."
+        )
+
+        email_duplicado = linhas[1].find_element(
+            By.CSS_SELECTOR, "td:nth-child(3)"
+        ).text.strip()
+
+        link_editar = linhas[0].find_element(
+            By.CSS_SELECTOR, "a[href*='editar.php?id=']"
+        )
+
+        navegador.get(link_editar.get_attribute("href"))
+
+        espera.until(EC.url_contains("editar.php"))
+
+        campo_email = espera.until(
+            EC.presence_of_element_located((By.NAME, "email"))
+        )
+
+        campo_email.clear()
+        campo_email.send_keys(email_duplicado)
+
+        enviar_formulario(navegador)
+
+        mensagem = obter_mensagem_erro(navegador)
+
+        assert mensagem == "Este e-mail já está sendo utilizado."
+
+        print("TESTE APROVADO: bloqueio de e-mail duplicado.")
+
+    finally:
+        encerrar_navegador(navegador)
+
+
+def testar_senhas_diferentes():
+
+    navegador = iniciar_navegador()
+
+    try:
+        abrir_edicao_primeiro_usuario(navegador)
+
+        navegador.find_element(
+            By.NAME, "senha"
+        ).send_keys("SenhaTeste123")
+
+        navegador.find_element(
+            By.NAME, "confirmar_senha"
+        ).send_keys("SenhaDiferente123")
+
+        enviar_formulario(navegador)
+
+        mensagem = obter_mensagem_erro(navegador)
+
+        assert mensagem == "As senhas não coincidem."
+
+        print("TESTE APROVADO: bloqueio de senhas diferentes.")
+
+    finally:
+        encerrar_navegador(navegador)
+
+
+def testar_senha_curta():
+
+    navegador = iniciar_navegador()
+
+    try:
+        abrir_edicao_primeiro_usuario(navegador)
+
+        navegador.find_element(
+            By.NAME, "senha"
+        ).send_keys("1234567")
+
+        navegador.find_element(
+            By.NAME, "confirmar_senha"
+        ).send_keys("1234567")
+
+        navegador.execute_script("""
+            document.querySelector('[name="senha"]')
+                .removeAttribute('minlength');
+
+            document.querySelector('[name="confirmar_senha"]')
+                .removeAttribute('minlength');
+        """)
+
+        enviar_formulario(navegador)
+
+        mensagem = obter_mensagem_erro(navegador)
+
+        assert mensagem == (
+            "A nova senha deve possuir pelo menos 8 caracteres."
+        )
+
+        print("TESTE APROVADO: bloqueio de senha curta.")
+
+    finally:
+        encerrar_navegador(navegador)
+
+
+def testar_nome_obrigatorio():
+
+    navegador = iniciar_navegador()
+
+    try:
+        abrir_edicao_primeiro_usuario(navegador)
+
+        campo_nome = navegador.find_element(By.NAME, "nome")
+
+        campo_nome.clear()
+
+        navegador.execute_script(
+            "arguments[0].removeAttribute('required');",
+            campo_nome
+        )
+
+        enviar_formulario(navegador)
+
+        mensagem = obter_mensagem_erro(navegador)
+
+        assert mensagem == "Preencha todos os campos obrigatórios."
+
+        print("TESTE APROVADO: validação de nome obrigatório.")
+
+    finally:
+        encerrar_navegador(navegador)
+
+
 def testar_email_invalido():
+
     navegador = iniciar_navegador()
 
     try:
@@ -376,26 +303,20 @@ def testar_email_invalido():
             arguments[0].setAttribute('type', 'text');
         """, campo)
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        enviar_formulario(navegador)
 
-        mensagem = WebDriverWait(navegador, 10).until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
+        mensagem = obter_mensagem_erro(navegador)
 
-        assert mensagem.text.strip() == "Informe um e-mail válido."
+        assert mensagem == "Informe um e-mail válido."
 
         print("TESTE APROVADO: bloqueio de e-mail inválido.")
 
     finally:
-        navegador.quit()
-
+        encerrar_navegador(navegador)
 
 
 def testar_nome_acima_limite():
+
     navegador = iniciar_navegador()
 
     try:
@@ -403,7 +324,6 @@ def testar_nome_acima_limite():
 
         campo = navegador.find_element(By.NAME, "nome")
 
-        # Remove a limitação antes de preencher o campo
         navegador.execute_script(
             "arguments[0].removeAttribute('maxlength');",
             campo
@@ -412,34 +332,24 @@ def testar_nome_acima_limite():
         campo.clear()
         campo.send_keys("A" * 151)
 
-        # Confirma que os 151 caracteres foram inseridos
         assert len(campo.get_attribute("value")) == 151
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        enviar_formulario(navegador)
 
-        mensagem = WebDriverWait(navegador, 10).until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
+        mensagem = obter_mensagem_erro(navegador)
 
-        assert mensagem.text.strip() == (
+        assert mensagem == (
             "O nome deve ter no máximo 150 caracteres."
         )
 
-        print(
-            "TESTE APROVADO: bloqueio de nome acima de 150 caracteres."
-        )
+        print("TESTE APROVADO: bloqueio de nome acima de 150 caracteres.")
 
     finally:
-        navegador.quit()
-
-
+        encerrar_navegador(navegador)
 
 
 def testar_email_acima_limite():
+
     navegador = iniciar_navegador()
 
     try:
@@ -447,13 +357,11 @@ def testar_email_acima_limite():
 
         campo = navegador.find_element(By.NAME, "email")
 
-        # Remove o limite antes de preencher
         navegador.execute_script(
             "arguments[0].removeAttribute('maxlength');",
             campo
         )
 
-        # Cria um e-mail válido com mais de 150 caracteres
         email_longo = (
             "a" * 64 + "@" +
             "b" * 60 + "." +
@@ -463,43 +371,31 @@ def testar_email_acima_limite():
         campo.clear()
         campo.send_keys(email_longo)
 
-        # Confirma que o campo recebeu mais de 150 caracteres
         valor = campo.get_attribute("value")
 
-        assert len(valor) > 150, (
-            f"O e-mail ficou com apenas {len(valor)} caracteres."
-        )
+        assert len(valor) > 150
 
-        # Confirma que o navegador considera o e-mail válido
         assert navegador.execute_script(
             "return arguments[0].checkValidity();",
             campo
         ), "O navegador considerou o e-mail inválido."
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        enviar_formulario(navegador)
 
-        mensagem = WebDriverWait(navegador, 10).until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
+        mensagem = obter_mensagem_erro(navegador)
 
-        assert mensagem.text.strip() == (
+        assert mensagem == (
             "O e-mail deve ter no máximo 150 caracteres."
         )
 
-        print(
-            "TESTE APROVADO: bloqueio de e-mail acima de 150 caracteres."
-        )
+        print("TESTE APROVADO: bloqueio de e-mail acima de 150 caracteres.")
 
     finally:
-        navegador.quit()
-
+        encerrar_navegador(navegador)
 
 
 def testar_email_obrigatorio():
+
     navegador = iniciar_navegador()
 
     try:
@@ -509,31 +405,25 @@ def testar_email_obrigatorio():
 
         campo.clear()
 
-        navegador.execute_script("""
-            arguments[0].removeAttribute('required');
-        """, campo)
-
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
-
-        mensagem = WebDriverWait(navegador, 10).until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
+        navegador.execute_script(
+            "arguments[0].removeAttribute('required');",
+            campo
         )
 
-        assert mensagem.text.strip() == (
-            "Preencha todos os campos obrigatórios."
-        )
+        enviar_formulario(navegador)
+
+        mensagem = obter_mensagem_erro(navegador)
+
+        assert mensagem == "Preencha todos os campos obrigatórios."
 
         print("TESTE APROVADO: validação de e-mail obrigatório.")
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_tipo_usuario_invalido():
+
     navegador = iniciar_navegador()
 
     try:
@@ -552,27 +442,20 @@ def testar_tipo_usuario_invalido():
             arguments[0].value = 'tipo_invalido';
         """, campo)
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        enviar_formulario(navegador)
 
-        mensagem = WebDriverWait(navegador, 10).until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
+        mensagem = obter_mensagem_erro(navegador)
 
-        assert mensagem.text.strip() == (
-            "Tipo de usuário inválido."
-        )
+        assert mensagem == "Tipo de usuário inválido."
 
         print("TESTE APROVADO: bloqueio de tipo inválido.")
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_tipo_usuario_obrigatorio():
+
     navegador = iniciar_navegador()
 
     try:
@@ -591,47 +474,38 @@ def testar_tipo_usuario_obrigatorio():
             arguments[0].value = '';
         """, campo)
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        enviar_formulario(navegador)
 
-        mensagem = WebDriverWait(navegador, 10).until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
+        mensagem = obter_mensagem_erro(navegador)
 
-        assert mensagem.text.strip() == (
-            "Preencha todos os campos obrigatórios."
-        )
+        assert mensagem == "Preencha todos os campos obrigatórios."
 
         print("TESTE APROVADO: validação de tipo obrigatório.")
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_protecao_proprio_administrador():
+
     navegador = iniciar_navegador()
 
     try:
         realizar_login(navegador)
+        navegador.get(URL_LISTA)
 
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
+        espera = WebDriverWait(navegador, 15)
 
         linhas = espera.until(
             EC.presence_of_all_elements_located(
-                (By.CSS_SELECTOR, "table tbody tr")
+                (By.CSS_SELECTOR, "table.users-table tbody tr")
             )
         )
 
         linha_propria = None
 
         for linha in linhas:
+
             email = linha.find_element(
                 By.CSS_SELECTOR, "td:nth-child(3)"
             ).text.strip()
@@ -641,92 +515,90 @@ def testar_protecao_proprio_administrador():
                 break
 
         assert linha_propria is not None, (
-            "A conta administrativa não foi encontrada na listagem."
+            "A conta administrativa não foi encontrada."
         )
 
         link_editar = linha_propria.find_element(
             By.CSS_SELECTOR, "a[href*='editar.php?id=']"
         )
 
-        link_editar.click()
+        navegador.get(link_editar.get_attribute("href"))
 
         espera.until(EC.url_contains("editar.php"))
 
         campo_tipo = navegador.find_element(By.NAME, "tipo")
 
-        assert campo_tipo.get_attribute("value") == "admin", (
-            "A conta configurada não está como administradora."
+        assert campo_tipo.get_attribute("value") == "admin"
+
+        navegador.execute_script(
+            "arguments[0].value = 'funcionario';",
+            campo_tipo
         )
 
-        navegador.execute_script("""
-            arguments[0].value = 'funcionario';
-        """, campo_tipo)
+        enviar_formulario(navegador)
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        mensagem = obter_mensagem_erro(navegador)
 
-        mensagem = espera.until(
-            EC.visibility_of_element_located(
-                (By.CSS_SELECTOR, ".alert-danger")
-            )
-        )
-
-        assert mensagem.text.strip() == (
+        assert mensagem == (
             "Você não pode remover seu próprio acesso de administrador."
         )
 
-        print(
-            "TESTE APROVADO: proteção do próprio administrador."
-        )
+        print("TESTE APROVADO: proteção do próprio administrador.")
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_edicao_usuario_com_sucesso():
+
     navegador = iniciar_navegador()
+
     id_usuario = None
     nome_original = None
-    alteracao_realizada = False
+    tentativa_edicao = False
 
     try:
         realizar_login(navegador)
+        navegador.get(URL_LISTA)
 
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
-
-        espera = WebDriverWait(navegador, 10)
+        espera = WebDriverWait(navegador, 15)
 
         linhas = espera.until(
             EC.presence_of_all_elements_located(
-                (By.CSS_SELECTOR, "table tbody tr")
+                (By.CSS_SELECTOR, "table.users-table tbody tr")
             )
         )
 
-        # Procura um funcionário, evitando a conta administrativa.
         link_editar = None
 
         for linha in linhas:
+
             tipo = linha.find_element(
                 By.CSS_SELECTOR, "td:nth-child(4)"
             ).text.strip().lower()
 
             if "funcionário" in tipo or "funcionario" in tipo:
+
                 link_editar = linha.find_element(
                     By.CSS_SELECTOR,
                     "a[href*='editar.php?id=']"
                 )
+
                 break
 
         assert link_editar is not None, (
-            "Nenhum funcionário foi encontrado. "
-            "Cadastre um funcionário antes deste teste."
+            "Nenhum funcionário foi encontrado."
         )
 
         endereco = link_editar.get_attribute("href")
-        id_usuario = endereco.split("id=")[1].split("&")[0]
+
+        parametros = parse_qs(urlparse(endereco).query)
+
+        id_usuario = parametros.get("id", [None])[0]
+
+        assert id_usuario is not None, (
+            "Não foi possível identificar o ID do funcionário."
+        )
 
         navegador.get(
             URL_PAPERTECH
@@ -735,38 +607,33 @@ def testar_edicao_usuario_com_sucesso():
         )
 
         campo_nome = espera.until(
-            EC.presence_of_element_located(
-                (By.NAME, "nome")
-            )
+            EC.presence_of_element_located((By.NAME, "nome"))
         )
 
         nome_original = campo_nome.get_attribute("value")
 
         assert nome_original.strip() != ""
 
-        # Cria um nome temporário dentro do limite de 150 caracteres.
         nome_teste = nome_original[:140] + " [TESTE]"
 
         campo_nome.clear()
         campo_nome.send_keys(nome_teste)
 
-        navegador.find_element(
-            By.CSS_SELECTOR, "button[type='submit']"
-        ).click()
+        tentativa_edicao = True
+
+        enviar_formulario(navegador)
 
         espera.until(EC.url_contains("editado=1"))
-        alteracao_realizada = True
 
-        # Atualiza a página para conferir a persistência.
-        navegador.get(
-            URL_PAPERTECH + "modules/usuarios/index.php"
-        )
+        navegador.get(URL_LISTA)
 
         linha_atualizada = espera.until(
             EC.presence_of_element_located(
                 (
                     By.XPATH,
-                    f"//table/tbody/tr[td[1][normalize-space()='{id_usuario}']]"
+                    f"//table[contains(@class,'users-table')]/tbody/tr"
+                    f"[.//span[contains(@class,'users-id') "
+                    f"and normalize-space()='#{id_usuario}']]"
                 )
             )
         )
@@ -781,14 +648,13 @@ def testar_edicao_usuario_com_sucesso():
         )
 
         print(
-            "TESTE APROVADO: edição realizada e "
-            "alteração persistida após atualizar a página."
+            "TESTE APROVADO: edição realizada e alteração persistida."
         )
 
     finally:
-        # Tenta restaurar o nome original, mesmo se uma
-        # verificação do teste falhar depois da edição.
-        if alteracao_realizada and id_usuario and nome_original:
+
+        if tentativa_edicao and id_usuario and nome_original:
+
             try:
                 navegador.get(
                     URL_PAPERTECH
@@ -796,20 +662,16 @@ def testar_edicao_usuario_com_sucesso():
                     + id_usuario
                 )
 
-                espera = WebDriverWait(navegador, 10)
+                espera = WebDriverWait(navegador, 15)
 
                 campo_nome = espera.until(
-                    EC.presence_of_element_located(
-                        (By.NAME, "nome")
-                    )
+                    EC.presence_of_element_located((By.NAME, "nome"))
                 )
 
                 campo_nome.clear()
                 campo_nome.send_keys(nome_original)
 
-                navegador.find_element(
-                    By.CSS_SELECTOR, "button[type='submit']"
-                ).click()
+                enviar_formulario(navegador)
 
                 espera.until(EC.url_contains("editado=1"))
 
@@ -821,22 +683,66 @@ def testar_edicao_usuario_com_sucesso():
                     f"automaticamente o nome original: {erro}"
                 )
 
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
+# Todos os testes são executados nesta ordem.
+TESTES = [
+    testar_abertura_edicao_usuario,
+    testar_email_duplicado,
+    testar_senhas_diferentes,
+    testar_senha_curta,
+    testar_nome_obrigatorio,
+    testar_email_invalido,
+    testar_nome_acima_limite,
+    testar_email_acima_limite,
+    testar_email_obrigatorio,
+    testar_tipo_usuario_invalido,
+    testar_tipo_usuario_obrigatorio,
+    testar_protecao_proprio_administrador,
+    testar_edicao_usuario_com_sucesso
+]
 
 
 if __name__ == "__main__":
-    """"testar_abertura_edicao_usuario()
-    testar_email_duplicado()
-    testar_senhas_diferentes()
-    testar_senha_curta()
-    testar_nome_obrigatorio()
-    testar_email_invalido()
-    testar_nome_acima_limite()
-    testar_email_acima_limite()
-    testar_email_obrigatorio()
-    testar_tipo_usuario_invalido()
-    testar_tipo_usuario_obrigatorio()
-    testar_protecao_proprio_administrador()"""
-    testar_edicao_usuario_com_sucesso()
+
+    resultados = []
+
+    print("\n====================================")
+    print("       TESTES DE EDIÇÃO")
+    print("             PAPERTECH")
+    print("====================================")
+
+    for teste in TESTES:
+
+        print(f"\nExecutando: {teste.__name__}")
+        print("-" * 45)
+
+        try:
+            teste()
+            resultados.append((teste.__name__, True))
+
+        except Exception as erro:
+            resultados.append((teste.__name__, False))
+
+            print(f"TESTE REPROVADO: {teste.__name__}")
+            print(f"Motivo: {erro}")
+
+    print("\n====================================")
+    print("          RESUMO FINAL")
+    print("====================================")
+
+    for nome, aprovado in resultados:
+
+        status = "APROVADO" if aprovado else "REPROVADO"
+
+        print(f"{nome}: {status}")
+
+    total = len(resultados)
+    aprovados = sum(1 for _, status in resultados if status)
+
+    print(f"\nTotal: {total}")
+    print(f"Aprovados: {aprovados}")
+    print(f"Reprovados: {total - aprovados}")
+
+    sys.exit(0 if aprovados == total else 1)

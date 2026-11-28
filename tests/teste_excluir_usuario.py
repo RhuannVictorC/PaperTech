@@ -58,9 +58,11 @@ def obter_token_csrf(navegador, linha):
 
 
 def obter_id_usuario(linha):
-    return linha.find_element(
+    texto_id = linha.find_element(
         By.CSS_SELECTOR, "td:nth-child(1)"
     ).text.strip()
+
+    return texto_id.replace("#", "").strip()
 
 
 def testar_id_invalido_exclusao():

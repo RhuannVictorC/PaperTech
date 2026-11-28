@@ -2,6 +2,7 @@
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support.ui import WebDriverWait
 from selenium.webdriver.support import expected_conditions as EC
+from selenium.common.exceptions import WebDriverException
 
 from tests.apoio_usuarios import (
     iniciar_navegador,
@@ -11,7 +12,15 @@ from tests.apoio_usuarios import (
 )
 
 
+def encerrar_navegador(navegador):
+    try:
+        navegador.quit()
+    except WebDriverException:
+        print("AVISO: o navegador já estava desconectado.")
+
+
 def testar_acesso_sem_login():
+
     navegador = iniciar_navegador()
 
     try:
@@ -28,10 +37,11 @@ def testar_acesso_sem_login():
         print("APROVADO: acesso sem login foi bloqueado.")
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_acesso_funcionario():
+
     navegador = iniciar_navegador()
 
     try:
@@ -62,10 +72,11 @@ def testar_acesso_funcionario():
         )
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_acesso_administrador():
+
     navegador = iniciar_navegador()
 
     try:
@@ -89,10 +100,11 @@ def testar_acesso_administrador():
         )
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_id_invalido_edicao():
+
     navegador = iniciar_navegador()
 
     try:
@@ -101,6 +113,7 @@ def testar_id_invalido_edicao():
         ids_invalidos = ["abc", "0", "-1"]
 
         for identificador in ids_invalidos:
+
             navegador.get(
                 URL_PAPERTECH
                 + "modules/usuarios/editar.php?id="
@@ -122,10 +135,11 @@ def testar_id_invalido_edicao():
         )
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
 
 
 def testar_usuario_inexistente_edicao():
+
     navegador = iniciar_navegador()
 
     try:
@@ -149,12 +163,58 @@ def testar_usuario_inexistente_edicao():
         )
 
     finally:
-        navegador.quit()
+        encerrar_navegador(navegador)
+
+
+TESTES = [
+    testar_acesso_sem_login,
+    testar_acesso_funcionario,
+    testar_acesso_administrador,
+    testar_id_invalido_edicao,
+    testar_usuario_inexistente_edicao
+]
 
 
 if __name__ == "__main__":
-    testar_acesso_sem_login()
-    testar_acesso_funcionario()
-    testar_acesso_administrador()
-    testar_id_invalido_edicao()
-    testar_usuario_inexistente_edicao()
+
+    resultados = []
+
+    print("\n====================================")
+    print("    TESTES DE ACESSO A USUÁRIOS")
+    print("             PAPERTECH")
+    print("====================================")
+
+    for teste in TESTES:
+
+        print(f"\nExecutando: {teste.__name__}")
+        print("-" * 45)
+
+        try:
+            teste()
+            resultados.append((teste.__name__, True))
+
+        except Exception as erro:
+            resultados.append((teste.__name__, False))
+
+            print(f"REPROVADO: {teste.__name__}")
+            print(f"Motivo: {erro}")
+
+    print("\n====================================")
+    print("          RESUMO FINAL")
+    print("====================================")
+
+    for nome, aprovado in resultados:
+
+        status = "APROVADO" if aprovado else "REPROVADO"
+
+        print(f"{nome}: {status}")
+
+    total = len(resultados)
+    aprovados = sum(1 for _, status in resultados if status)
+
+    print(f"\nTotal: {total}")
+    print(f"Aprovados: {aprovados}")
+    print(f"Reprovados: {total - aprovados}")
+
+    if aprovados != total:
+        raise SystemExit(1)
