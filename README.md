@@ -1,6 +1,6 @@
 # PaperTech
 
-Sistema web de gerenciamento de produtos e usuários, desenvolvido em PHP e integrado a um banco de dados MySQL/MariaDB. O projeto também conta com o **PaperBot**, um assistente que orienta os usuários sobre a utilização das funcionalidades do sistema.
+Sistema web de gerenciamento de produtos e usuários, desenvolvido com PHP e MySQL/MariaDB. O projeto também conta com o **PaperBot**, um assistente virtual integrado à API do Google Gemini, responsável por orientar os usuários sobre a utilização das funcionalidades do sistema.
 
 ## Sumário
 
@@ -8,6 +8,7 @@ Sistema web de gerenciamento de produtos e usuários, desenvolvido em PHP e inte
 - [Funcionalidades](#funcionalidades)
 - [Tecnologias](#tecnologias)
 - [Estrutura do projeto](#estrutura-do-projeto)
+- [Arquitetura do PaperBot](#arquitetura-do-paperbot)
 - [Requisitos](#requisitos)
 - [Instalação e configuração](#instalação-e-configuração)
 - [Configuração do PaperBot](#configuração-do-paperbot)
@@ -21,18 +22,19 @@ O PaperTech é uma aplicação web organizada em módulos. Seu objetivo é ofere
 O sistema possui dois tipos de usuário:
 
 - **Administrador (`admin`):** possui acesso às funcionalidades administrativas, incluindo o gerenciamento de usuários.
-- **Funcionário (`funcionario`):** utiliza o sistema de acordo com as permissões disponibilizadas para esse perfil.
+- **Funcionário (`funcionario`):** utiliza as funcionalidades disponibilizadas para esse perfil, incluindo o gerenciamento de produtos.
 
-O PaperBot funciona como um assistente geral do PaperTech. Ele fornece orientações sobre o uso do sistema, mas não realiza operações em nome do usuário nem consulta diretamente o banco de dados.
+O PaperBot funciona como um assistente geral do PaperTech. Ele fornece orientações sobre o funcionamento do sistema, mas não realiza operações em nome do usuário nem consulta diretamente o banco de dados.
 
 ## Funcionalidades
 
-### Autenticação e acesso
+### Autenticação e controle de acesso
 
 - Tela de login e encerramento de sessão.
 - Controle de acesso às páginas protegidas.
 - Diferenciação de permissões entre administrador e funcionário.
 - Proteção de formulários e requisições com tokens CSRF.
+- Gerenciamento de sessões autenticadas.
 
 ### Gerenciamento de produtos
 
@@ -60,30 +62,47 @@ O módulo de usuários permite:
 
 O cadastro de usuários diferencia os perfis `admin` e `funcionario`. O gerenciamento de usuários é restrito aos administradores.
 
+### Dashboard
+
+O Dashboard apresenta indicadores gerais do sistema, incluindo a quantidade de usuários e produtos cadastrados.
+
 ### PaperBot
 
-O PaperBot é o assistente geral do sistema. Ele pode orientar sobre funcionalidades, navegação e dúvidas comuns relacionadas ao PaperTech.
+O PaperBot é o assistente virtual do sistema. Ele utiliza inteligência artificial para responder dúvidas e orientar os usuários sobre as funcionalidades disponíveis.
 
 O assistente:
 
 - Responde em português, com orientações simples e objetivas.
 - Explica como utilizar os módulos disponíveis.
-- Orienta o usuário sobre procedimentos que devem ser realizados nas próprias telas do sistema.
+- Identifica o assunto e o subtema das perguntas.
+- Considera as permissões do perfil autenticado.
+- Utiliza o Google Gemini para gerar respostas contextualizadas.
 
 O PaperBot não cadastra, edita ou exclui registros, não consulta diretamente o banco de dados e não confirma informações de estoque em tempo real.
 
 ## Tecnologias
 
+### Desenvolvimento da aplicação
+
 - **PHP 8.5.13:** aplicação e lógica do servidor.
 - **MySQL/MariaDB:** banco de dados relacional.
-- **PDO:** conexão e comunicação com o banco.
+- **PDO:** conexão e comunicação com o banco de dados.
 - **HTML5:** estrutura das páginas.
 - **CSS3:** estilização da interface.
 - **JavaScript:** interações no navegador.
 - **Bootstrap 5:** componentes e recursos visuais da interface.
+
+### Desenvolvimento do PaperBot
+
+- **Python:** processamento das mensagens e integração com inteligência artificial.
+- **Flask:** criação do servidor HTTP responsável por receber as solicitações do PHP.
+- **Requests:** comunicação com a API do Google Gemini.
+- **Google Gemini API:** geração das respostas do assistente.
+
+### Testes automatizados
+
 - **Python:** execução dos testes automatizados.
 - **Selenium:** automação dos testes de interface.
-- **Gemini API:** geração das respostas do PaperBot.
 
 Versões registradas no ambiente de desenvolvimento: PHP 8.5.13 e MariaDB 10.11.19.
 
@@ -111,7 +130,11 @@ PaperTech/
 ├── modules/
 │   ├── paperbot/
 │   │   ├── api.php
-│   │   └── index.php
+│   │   ├── index.php
+│   │   ├── app.py
+│   │   ├── fluxo.py
+│   │   ├── gemini.py
+│   │   └── requirements.txt
 │   │
 │   ├── produtos/
 │   │   ├── cadastrar.php
@@ -154,6 +177,73 @@ PaperTech/
 
 A pasta `tests/__pycache__/`, quando criada pelo Python, contém arquivos temporários de cache e não é necessária para a execução do sistema.
 
+## Arquitetura do PaperBot
+
+O PaperBot possui uma arquitetura híbrida, na qual PHP e Python desempenham funções diferentes.
+
+O PHP permanece responsável pela interface, autenticação, controle de sessão e proteção CSRF. O Python é responsável pelo processamento das mensagens e pela comunicação com a API do Gemini.
+
+A comunicação ocorre por meio de um servidor Flask local.
+
+### Responsabilidade dos arquivos
+
+| Arquivo | Responsabilidade |
+|---|---|
+| `index.php` | Interface de conversação do assistente. |
+| `api.php` | Validação da sessão, CSRF e encaminhamento das mensagens ao Python. |
+| `app.py` | Servidor Flask e recebimento das requisições. |
+| `fluxo.py` | Identificação do assunto, subtema e orientação correspondente. |
+| `gemini.py` | Preparação do contexto e integração com a API Gemini. |
+| `requirements.txt` | Dependências Python necessárias ao PaperBot. |
+
+### Fluxo de funcionamento
+
+1. O usuário envia uma mensagem pela interface do PaperBot.
+2. O JavaScript encaminha a mensagem ao `api.php`.
+3. O PHP verifica a autenticação, o método da requisição, o token CSRF e o conteúdo recebido.
+4. O PHP identifica o perfil do usuário por meio da sessão autenticada.
+5. O PHP encaminha a mensagem ao servidor Flask, utilizando o token interno.
+6. O Flask valida o token, os dados recebidos e o tamanho da mensagem.
+7. O processamento é realizado pelo `gemini.py`, com apoio do fluxo de classificação implementado em `fluxo.py`.
+8. O Gemini gera a resposta considerando as informações e as restrições do PaperTech.
+9. A resposta retorna ao PHP e é apresentada na interface.
+
+O servidor Flask utiliza o endereço local `127.0.0.1`, na porta `5001`, não sendo necessário disponibilizá-lo diretamente na rede externa.
+
+### Funcionamento dos três níveis de classificação
+
+O arquivo `fluxo.py` implementa um mecanismo de organização das perguntas em três níveis.
+
+**Nível 1 — Identificação do assunto**
+
+Identifica o módulo ou área principal relacionada à pergunta.
+
+Exemplos:
+
+- Produtos.
+- Usuários.
+- Dashboard.
+- Segurança.
+
+**Nível 2 — Identificação do subtema**
+
+Após identificar o assunto, o sistema procura identificar a necessidade específica do usuário.
+
+Exemplos:
+
+- Produtos: consultar preço, verificar estoque, cadastrar, editar ou excluir.
+- Usuários: consultar, cadastrar, editar, excluir ou verificar permissões.
+- Dashboard: indicadores e acesso.
+- Segurança: login, senha e proteção do sistema.
+
+**Nível 3 — Orientação específica**
+
+Com o assunto e o subtema identificados, o sistema recupera a orientação correspondente e a utiliza na preparação do contexto enviado ao Gemini.
+
+Dessa forma, a inteligência artificial recebe informações mais direcionadas à pergunta, contribuindo para respostas contextualizadas e coerentes com as funcionalidades do PaperTech.
+
+Quando não é possível identificar um assunto ou subtema específico, o assistente pode utilizar o contexto geral do sistema ou solicitar esclarecimentos ao usuário.
+
 ## Requisitos
 
 Para executar o projeto localmente, são necessários:
@@ -161,9 +251,10 @@ Para executar o projeto localmente, são necessários:
 - Windows ou outro sistema compatível com o ambiente configurado.
 - XAMPP com Apache e MySQL/MariaDB.
 - PHP com suporte a PDO MySQL e cURL.
+- Python instalado.
+- Bibliotecas Python especificadas em `modules/paperbot/requirements.txt`.
 - Navegador web atualizado.
-- Python instalado para executar os testes automatizados.
-- Biblioteca Selenium instalada no ambiente Python.
+- Selenium instalado para executar os testes automatizados.
 - Chave de API válida do Google Gemini para utilizar o PaperBot.
 
 ## Instalação e configuração
@@ -180,8 +271,8 @@ C:\xampp\htdocs\PaperTech
 
 Abra o painel de controle do XAMPP e inicie:
 
-- Apache
-- MySQL
+- Apache.
+- MySQL.
 
 ### 3. Criar o banco de dados
 
@@ -246,27 +337,73 @@ Após autenticar, o usuário poderá acessar as páginas permitidas ao seu perfi
 
 ## Configuração do PaperBot
 
-O PaperBot utiliza a API do Google Gemini. A chave é mantida fora da pasta pública do projeto, no caminho:
+O PaperBot utiliza a API do Google Gemini para gerar respostas.
+
+### 1. Configurar a chave da API
+
+A chave é armazenada fora da pasta do projeto, no seguinte arquivo:
 
 ```text
-C:/xampp/private/gemini_api.php
+C:\xampp\private\gemini_api.txt
 ```
 
-Esse arquivo deve retornar a chave como uma string PHP. Exemplo ilustrativo:
+O arquivo deve conter somente a chave da API, sem código PHP ou informações adicionais.
 
-```php
-<?php
-return 'SUA_CHAVE_API';
+Exemplo ilustrativo:
+
+```text
+SUA_CHAVE_API
 ```
 
-Substitua o texto ilustrativo por uma chave válida, sem compartilhá-la ou incluí-la no repositório.
+Substitua o conteúdo ilustrativo por uma chave válida obtida no serviço do Google Gemini.
 
-A integração do PaperBot está organizada nos seguintes arquivos:
+### 2. Configurar o token interno
 
-- `modules/paperbot/api.php`: responsável pela comunicação com a API Gemini.
-- `modules/paperbot/index.php`: interface do assistente.
+O token utilizado na comunicação entre PHP e Python também fica fora do projeto:
 
-A integração utiliza cURL para enviar as solicitações ao Gemini. O acesso à API do PaperBot exige autenticação e validação CSRF.
+```text
+C:\xampp\private\paperbot_token.txt
+```
+
+O arquivo deve conter somente o token interno utilizado pelas duas aplicações.
+
+O PHP e o Python leem esse mesmo valor para autenticar a comunicação entre os serviços.
+
+Não compartilhe esse token nem o inclua no repositório.
+
+### 3. Instalar as dependências Python
+
+Abra o terminal na raiz do projeto e execute:
+
+```bash
+python -m pip install -r modules/paperbot/requirements.txt
+```
+
+Esse comando instala as dependências necessárias para executar o servidor do PaperBot.
+
+### 4. Iniciar o servidor Python
+
+Na raiz do projeto, execute:
+
+```bash
+python -m modules.paperbot.app
+```
+
+O servidor será iniciado no endereço:
+
+```text
+http://127.0.0.1:5001
+```
+
+Mantenha o terminal aberto enquanto utilizar o PaperBot.
+
+O servidor Python é independente do Apache e do MySQL. Portanto, para utilizar o assistente, os serviços do XAMPP e o servidor Flask precisam estar em execução.
+
+### 5. Utilizar o PaperBot
+
+Após iniciar o Apache, o MySQL e o servidor Python, acesse o PaperTech pelo navegador, autentique-se e selecione a opção PaperBot no menu lateral.
+
+A interface PHP encaminha as mensagens ao servidor Python, que realiza o processamento e retorna a resposta para apresentação ao usuário.
 
 ## Execução dos testes
 
@@ -337,20 +474,44 @@ Aprovados: 10
 Reprovados: 0
 ```
 
-Esse resultado registra a execução realizada no ambiente de desenvolvimento e não representa uma garantia de funcionamento em todos os ambientes.
+Também foram realizados testes específicos de segurança e integração do PaperBot, incluindo:
+
+- Validação do limite de caracteres.
+- Rejeição de requisições sem token interno.
+- Rejeição de tokens incorretos.
+- Validação de JSON.
+- Validação do tipo de usuário.
+- Validação do conteúdo da mensagem.
+- Restrição dos métodos HTTP permitidos.
+- Verificação de campos obrigatórios.
+- Testes de funcionamento com os perfis de administrador e funcionário.
+
+Os resultados representam as verificações realizadas no ambiente de desenvolvimento e não constituem garantia de funcionamento em todos os ambientes.
 
 ## Segurança e boas práticas
 
-- Mantenha senhas e chaves de API fora dos arquivos públicos do projeto.
-- Não publique credenciais reais em `tests/config_local.py`.
-- Não compartilhe o conteúdo de `C:/xampp/private/gemini_api.php`.
-- Utilize contas de teste próprias para os testes automatizados.
-- Preserve a validação de autenticação e autorização nas páginas protegidas.
-- Mantenha a validação CSRF nos formulários e requisições que alteram dados.
-- Utilize consultas preparadas para operações no banco de dados.
-- Não exponha mensagens internas, credenciais ou detalhes sensíveis em erros apresentados ao usuário.
-- Em ambientes de produção, configure credenciais próprias e adequadas; não utilize automaticamente as configurações padrão de desenvolvimento do XAMPP.
+O PaperTech utiliza mecanismos de segurança para proteger o acesso ao sistema e as operações realizadas pelos usuários.
+
+Entre as práticas adotadas estão:
+
+- Autenticação por sessão.
+- Controle de permissões por tipo de usuário.
+- Restrição do gerenciamento de usuários aos administradores.
+- Proteção CSRF nos formulários e requisições aplicáveis.
+- Validação dos dados recebidos pelo servidor.
+- Utilização de consultas preparadas com PDO.
+- Proteção das sessões e dos cookies de autenticação.
+- Limitação do tamanho das mensagens enviadas ao PaperBot.
+- Autenticação por token interno na comunicação entre PHP e Python.
+- Armazenamento da chave Gemini e do token interno fora da pasta pública do projeto.
+- Tratamento de erros nas requisições do assistente.
+
+A chave da API Gemini e o token interno não devem ser publicados no GitHub ou compartilhados com terceiros.
+
+Em ambientes de produção, devem ser utilizadas configurações próprias e adequadas de servidor, credenciais e serviços. As configurações locais do XAMPP são destinadas ao desenvolvimento.
 
 ## Observações
 
-Este README descreve a estrutura e as configurações do projeto PaperTech no ambiente de desenvolvimento. Ajustes futuros na estrutura, nos módulos, nas dependências ou nos procedimentos de execução devem ser refletidos nesta documentação.
+Este README descreve a estrutura, as funcionalidades e as configurações do projeto PaperTech no ambiente de desenvolvimento.
+
+A documentação deve ser atualizada sempre que ocorrerem alterações relevantes na estrutura, nos módulos, nas dependências ou nos procedimentos de execução do sistema.
